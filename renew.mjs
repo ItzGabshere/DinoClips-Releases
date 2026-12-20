@@ -39,13 +39,16 @@ export function run(directory,plan,material,now,fixtures){
   const file=n=>join(directory,'authority',n+'.json');
   const prev=readFileSync(file('last')), prior=readFileSync(file('previous-catalog'));
   const saved=JSON.parse(readFileSync(file('overlap')));
-  const routes={'public':'common','public/win10':'win10'};
-  for(const v of ['0.2.0','0.2.0.1','0.2.1','0.2.2','0.2.3'])routes['public/win11/from/'+v]=plan.open?(['0.2.0','0.2.0.1'].includes(v)?'step-0.2.1':v==='0.2.1'?'step-0.2.2':'win11'):'win11Hold';
-  const next={schema:2,added022:true,added023:true,last:{},overlap:{}};
+  const routes={'public':'common','public/win10':'win10Hold'};
+  for(const v of ['0.2.3','0.2.4'])routes['public/win10/from/'+v]=plan.open?'win10':'win10Hold';
+  const addedPaths=new Set(['public/win11/from/0.2.4','public/win10/from/0.2.3','public/win10/from/0.2.4']);
+  assert(saved.schema===2 && saved.added023);
+  for(const v of ['0.2.0','0.2.0.1','0.2.1','0.2.2','0.2.3','0.2.4'])routes['public/win11/from/'+v]=plan.open?(['0.2.0','0.2.0.1'].includes(v)?'step-0.2.1':v==='0.2.1'?'step-0.2.2':v==='0.2.2'?'step-0.2.3':'win11'):'win11Hold';
+  const next={schema:2,added022:true,added023:true,added024:true,last:{},overlap:{}};
   const seen=new Set(), renewed={};
   if(saved.schema!==2)assert(!plan.open && hash(prev)===plan.predecessor);
   for(const [path,lane] of Object.entries(routes)){
-    const row=plan.lanes[lane], audience=lane==='common'?undefined:lane==='win10'?'win10':'win11';
+    const row=plan.lanes[lane], audience=lane==='common'?undefined:lane.startsWith('win10')?'win10':'win11';
     const dir=join(directory,'site',path), catalogs=join(dir,'catalogs/0001');
     mkdirSync(catalogs,{recursive:true});
     const write=(n,b)=>{assert(Number.isSafeInteger(n)&&n>0);writeFileSync(join(catalogs,String(n).padStart(12,'0')+'.json'),b)};
@@ -81,13 +84,13 @@ export function run(directory,plan,material,now,fixtures){
     assert(hash(bytes)===candidate.digest);
     const c=checked(bytes,catalog);
     assert(c.Schema===(audience?2:1)&&c.Sequence===n&&c.Audience===audience&&c.Channel==='public'&&c.RootVersion===1&&c.Expires===end);
-    if(['common','step-0.2.1','step-0.2.2','win11'].includes(lane)){
+    if(['common','step-0.2.1','step-0.2.2','step-0.2.3','win11','win10'].includes(lane)){
       const r=c.Release;
       assert(c.Disposition==='offer'&&r.Product==='DinoClips'&&r.Channel==='public'&&r.Architecture==='win-x64'&&r.Sequence===n&&r.Expires===end);
-      assert(r.Version===(lane==='win11'?'0.2.3':lane==='step-0.2.2'?'0.2.2':audience?'0.2.1':'0.2.0.1')&&r.Sha256===row.package&&r.Url===base+'/releases/download/v'+r.Version+'/DinoClips-'+r.Sha256+'.zip');
-      assert(audience?r.Files.some(f=>f.Path==='app-review-runtime/platform.txt'&&f.Sha256===hash(Buffer.from('DinoClips/win11/x64\n'))):!r.Files.some(f=>f.Path==='app-review-runtime/platform.txt'));
+      assert(r.Version===(lane==='win10'||lane==='win11'?'0.2.4':lane==='step-0.2.3'?'0.2.3':lane==='step-0.2.2'?'0.2.2':audience?'0.2.1':'0.2.0.1')&&r.Sha256===row.package&&r.Url===base+'/releases/download/v'+r.Version+'/DinoClips-'+r.Sha256+'.zip');
+      assert(audience?r.Files.some(f=>f.Path==='app-review-runtime/platform.txt'&&f.Sha256===hash(Buffer.from('DinoClips/'+audience+'/x64\n'))):!r.Files.some(f=>f.Path==='app-review-runtime/platform.txt'));
     }else assert(c.Disposition==='withdraw'&&c.Release===null);
-    if(saved.schema===2 && !(path==='public/win11/from/0.2.3' && !saved.last[path] && !saved.overlap[path] && saved.added022 && !saved.added023)){
+    if(saved.schema===2 && !(addedPaths.has(path) && !saved.last[path] && !saved.overlap[path] && !saved.added024)){
       for(const row of saved.overlap[path]??[])retain(...row.map(s=>Buffer.from(s,'base64')),false);
       const old=saved.last[path].map(s=>Buffer.from(s,'base64'));
       if(path==='public')assert(prev.equals(old[0])&&prior.equals(old[1]));
